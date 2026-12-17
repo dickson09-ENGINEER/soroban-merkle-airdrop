@@ -443,6 +443,43 @@ fn test_reclaim_unclaimed_tokens() {
     assert_eq!(TokenClient::new(&env, &token).balance(&admin), 1500);
 }
 
+/// Issue #569: reclaim() does not disable set_active.
+///
+/// Design intent: reclaim() does not prevent future set_active calls; the
+/// contract can be re-activated (though claims would panic with zero balance).
+/// Both set_active(false) and set_active(true) must succeed after a reclaim.
+#[test]
+fn test_set_active_after_reclaim_succeeds() {
+    let (env, admin, token, contract_id) = setup();
+    let client = AirdropContractClient::new(&env, &contract_id);
+    let claimant = Address::generate(&env);
+
+    let (root, _, _) = build_two_leaf_tree(&env, &claimant, 1000, &admin, 500);
+
+    mint(&env, &token, &admin, &admin, 1500);
+    client.initialize(&admin, &token, &root, &1500, &DEFAULT_EXPIRATION);
+
+    // Advance ledger timestamp past expiration, then drain the contract.
+    env.ledger().set_timestamp(DEFAULT_EXPIRATION);
+    let reclaimed = client.reclaim();
+    assert_eq!(reclaimed, 1500);
+    assert_eq!(TokenClient::new(&env, &token).balance(&admin), 1500);
+    assert_eq!(
+        TokenClient::new(&env, &token).balance(&contract_id),
+        0,
+        "reclaim must leave the contract with a zero token balance"
+    );
+
+    // set_active remains callable after reclaim: pausing succeeds…
+    client.set_active(&false);
+    assert!(!client.is_active());
+
+    // …and so does re-activating. No error is returned either way; the admin
+    // stays in control of the pause flag for the contract's whole lifetime.
+    client.set_active(&true);
+    assert!(client.is_active());
+}
+
 #[test]
 fn test_reclaim_before_expiration_fails() {
     let (env, admin, token, contract_id) = setup();
