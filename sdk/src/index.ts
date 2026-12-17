@@ -20,6 +20,7 @@ export { buildMerkleTree, leafHash, hashPair, verifyProof } from "./merkle.js";
 
 // ─── Contract client ─────────────────────────────────────────────────────────
 export { createAirdropClient } from "./client.js";
+export type { AirdropClient } from "./client.js";
 
 // ─── Types and network presets ───────────────────────────────────────────────
 export type {

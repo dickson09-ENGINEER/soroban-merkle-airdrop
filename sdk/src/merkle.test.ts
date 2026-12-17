@@ -199,10 +199,9 @@ describe("leafHash — cross-language test vectors", () => {
   for (const [i, v] of vectors.entries()) {
     it(`vector ${i}: ${v.address.slice(0, 6)}... amount=${v.amount}`, () => {
       const actual = leafHash(v.address, BigInt(v.amount));
-      expect(actual.toString("hex")).toBe(
-        v.expected_leaf_hex,
-        `vector ${i} (${v.address}, ${v.amount}): TypeScript leafHash does not match expected hex`
-      );
+      // The vector index/address/amount are already in the test title, so a
+      // per-assertion message argument is unnecessary (and rejected by tsc).
+      expect(actual.toString("hex")).toBe(v.expected_leaf_hex);
     });
   }
 });

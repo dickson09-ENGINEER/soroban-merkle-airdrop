@@ -28,6 +28,16 @@ vi.mock("@stellar/stellar-sdk", async (importOriginal) => {
     simulateTransaction: mockSimulateTransaction,
   }));
 
+  // `TransactionBuilder` is used both as a constructor and via its static
+  // `fromXDR` (see `submitSignedTransaction`), so mock both shapes.
+  const MockTransactionBuilder = vi.fn().mockImplementation(() => ({
+    addOperation: vi.fn().mockReturnThis(),
+    setTimeout: vi.fn().mockReturnThis(),
+    build: vi.fn().mockReturnValue({ sign: vi.fn(), toXDR: vi.fn() }),
+  }));
+  (MockTransactionBuilder as unknown as { fromXDR: ReturnType<typeof vi.fn> }).fromXDR =
+    vi.fn().mockReturnValue({});
+
   return {
     ...actual,
     rpc: {
@@ -39,10 +49,11 @@ vi.mock("@stellar/stellar-sdk", async (importOriginal) => {
     Contract: vi.fn().mockImplementation(() => ({
       call: vi.fn().mockReturnValue({}),
     })),
-    TransactionBuilder: vi.fn().mockImplementation(() => ({
-      addOperation: vi.fn().mockReturnThis(),
-      setTimeout: vi.fn().mockReturnThis(),
-      build: vi.fn().mockReturnValue({ sign: vi.fn(), toXDR: vi.fn() }),
+    TransactionBuilder: MockTransactionBuilder,
+    // Address is stubbed so tests can use short placeholder strkeys instead
+    // of checksum-valid Stellar public keys.
+    Address: vi.fn().mockImplementation(() => ({
+      toScVal: vi.fn().mockReturnValue({}),
     })),
     Keypair: {
       ...actual.Keypair,
