@@ -27,6 +27,7 @@ export type {
   ClaimProof,
   MerkleTreeResult,
   NetworkConfig,
+  Network,
   ClaimResult,
 } from "./types.js";
 export { NETWORKS } from "./types.js";
