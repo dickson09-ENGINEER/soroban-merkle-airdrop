@@ -108,6 +108,20 @@ export interface NetworkConfig {
    * @default 60000
    */
   pollTimeoutMs?: number;
+  /**
+   * Maximum number of times to retry a transient RPC call before giving up.
+   *
+   * @default 3
+   */
+  maxRetries?: number;
+  /**
+   * Base back-off delay in milliseconds between retry attempts (doubles each attempt).
+   * Intended for test overrides — leave unset in production.
+   *
+   * @default 1000
+   * @internal
+   */
+  _backoffMs?: number;
 }
 
 /**
