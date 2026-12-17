@@ -32,6 +32,7 @@ export type {
   MerkleTreeResult,
   MerkleTreeFile,
   NetworkConfig,
+  Network,
   ClaimResult,
   SimulateClaimResult,
   InitEvent,

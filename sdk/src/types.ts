@@ -72,6 +72,15 @@ export interface MerkleTreeResult {
 // ─── Network configuration ───────────────────────────────────────────────────
 
 /**
+ * Identifies a Stellar network with a known preset in {@link NETWORKS}.
+ *
+ * - `testnet`   — public Soroban test network.
+ * - `mainnet`   — Stellar public network.
+ * - `futurenet` — pre-production network for upcoming protocol features.
+ */
+export type Network = "testnet" | "mainnet" | "futurenet";
+
+/**
  * Network configuration passed to {@link createAirdropClient}.
  *
  * @example
@@ -84,7 +93,7 @@ export interface MerkleTreeResult {
  */
 export interface NetworkConfig {
   /** Identifies the target network. */
-  network: "testnet" | "mainnet";
+  network: Network;
   /** Soroban RPC endpoint URL (e.g. `https://soroban-testnet.stellar.org`). */
   rpcUrl: string;
   /** Stellar network passphrase used to sign transactions. */
@@ -102,7 +111,7 @@ export interface NetworkConfig {
 }
 
 /**
- * Well-known network presets for testnet and mainnet.
+ * Well-known network presets for testnet, futurenet, and mainnet.
  *
  * Spread these into a {@link NetworkConfig} and add your `contractId`:
  *
@@ -126,6 +135,11 @@ export const NETWORKS: Record<string, Omit<NetworkConfig, "contractId">> = {
     network: "mainnet",
     rpcUrl: "https://mainnet.sorobanrpc.com",
     networkPassphrase: "Public Global Stellar Network ; September 2015",
+  },
+  futurenet: {
+    network: "futurenet",
+    rpcUrl: "https://rpc-futurenet.stellar.org",
+    networkPassphrase: "Test SDF Future Network ; October 2022",
   },
 };
 
