@@ -289,6 +289,8 @@ for the full rationale.
 
 ## Contributing
 
+See the [Integration Guide](docs/integration-guide.md) if you are building a dApp that calls this contract.
+
 See [docs/contributing.md](docs/contributing.md).
 
 Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
