@@ -49,7 +49,9 @@ soroban-merkle-airdrop/
 │       │   ├── generate.ts     # Build tree from CSV → JSON
 │       │   ├── claim.ts        # Submit claim transaction
 │       │   ├── status.ts       # Query contract status
-│       │   └── deploy.ts       # Deploy guidance
+│       │   ├── deploy.ts       # Deploy + initialise via Stellar SDK
+│       │   ├── pause.ts        # pause / unpause (admin)
+│       │   └── reclaim.ts      # Reclaim unclaimed tokens (admin)
 │       └── index.ts
 ├── web/                        # Next.js claim frontend
 │   └── src/app/
@@ -58,6 +60,8 @@ soroban-merkle-airdrop/
 ├── docs/
 │   ├── architecture.md
 │   ├── deploying.md
+│   ├── sdk-quickstart.md
+│   ├── cli-reference.md
 │   └── contributing.md
 └── .github/workflows/
     ├── ci.yml                  # Build + test on every push
@@ -141,7 +145,8 @@ echo "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN,1000
 GAYOLLLUIZE4DZMBB2ZBKGBUBZLIOYU6XFLW37GBP2VZD3ABNXCW4BVA,500" > airdrop.csv
 
 cd cli && pnpm install && pnpm build
-pnpm start generate --input ../airdrop.csv --output ../merkle-tree.json
+pnpm start generate --input ../airdrop.csv --output ../merkle-tree.json \
+  --contract-id <CONTRACT_ID>
 # → Merkle root: 0xabc123...
 ```
 
@@ -186,12 +191,19 @@ Commands:
   generate   Build Merkle tree from CSV → JSON (run off-chain by organiser)
   claim      Submit claim transaction for an address
   status     Query on-chain contract status
-  deploy     Deployment guide (uses Stellar CLI)
+  deploy     Deploy and initialise the contract via the Stellar SDK
+  pause      Stop the airdrop from accepting claims (admin only)
+  unpause    Resume a paused airdrop (admin only)
+  reclaim    Recover unclaimed tokens after expiration (admin only)
 
 Global options:
   -n, --network <network>      testnet | mainnet  [default: testnet]
   --contract-id <id>           Airdrop contract address
+  --rpc-url <url>              Override the Soroban RPC endpoint
 ```
+
+Full per-command documentation — usage lines, every flag, and examples — is in
+[docs/cli-reference.md](docs/cli-reference.md).
 
 ## How the Merkle Proof Works
 
