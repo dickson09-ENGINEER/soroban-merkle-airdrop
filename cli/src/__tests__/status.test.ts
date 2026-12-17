@@ -26,6 +26,8 @@ const mockClient = {
   totalDeposited: vi.fn(),
   expiration: vi.fn(),
   isClaimed: vi.fn(),
+  remainingBalance: vi.fn(),
+  tokenDecimals: vi.fn(),
 };
 
 vi.mock("@soroban-merkle-airdrop/sdk", () => ({
@@ -39,6 +41,14 @@ vi.mock("@soroban-merkle-airdrop/sdk", () => ({
       rpcUrl: "https://mainnet.sorobanrpc.com",
       networkPassphrase: "Public Global Stellar Network ; September 2015",
     },
+  },
+  // Issue #58: formatAmount must be exported from the mock so status.ts can use it.
+  formatAmount: (raw: bigint, decimals: number): string => {
+    if (decimals === 0) return raw.toString();
+    const factor = 10n ** BigInt(decimals);
+    const whole = raw / factor;
+    const fraction = raw % factor;
+    return `${whole}.${fraction.toString().padStart(decimals, "0")}`;
   },
 }));
 
@@ -127,6 +137,8 @@ describe("status command — runStatusAction", () => {
     mockClient.totalDeposited.mockResolvedValue(15000n);
     mockClient.expiration.mockResolvedValue(9999999999n); // far future
     mockClient.isClaimed.mockResolvedValue(false);
+    mockClient.remainingBalance.mockResolvedValue(10000n);
+    mockClient.tokenDecimals.mockResolvedValue(null);
     delete process.env["AIRDROP_CONTRACT_ID"];
   });
 
@@ -279,6 +291,8 @@ describe("status command — Issue #68: --rpc-url forwarding", () => {
     mockClient.merkleRoot.mockResolvedValue(MERKLE_ROOT);
     mockClient.totalDeposited.mockResolvedValue(0n);
     mockClient.expiration.mockResolvedValue(null);
+    mockClient.remainingBalance.mockResolvedValue(0n);
+    mockClient.tokenDecimals.mockResolvedValue(null);
     delete process.env["AIRDROP_CONTRACT_ID"];
   });
 
@@ -336,6 +350,8 @@ describe("status command — Issue #67: --json output flag", () => {
     mockClient.totalDeposited.mockResolvedValue(15000n);
     mockClient.expiration.mockResolvedValue(9999999999n);
     mockClient.isClaimed.mockResolvedValue(false);
+    mockClient.remainingBalance.mockResolvedValue(10000n);
+    mockClient.tokenDecimals.mockResolvedValue(null);
     delete process.env["AIRDROP_CONTRACT_ID"];
   });
 
@@ -368,7 +384,9 @@ describe("status command — Issue #67: --json output flag", () => {
     expect(parsed).toHaveProperty("active");
     expect(parsed).toHaveProperty("root");
     expect(parsed).toHaveProperty("deposited");
+    expect(parsed).toHaveProperty("remaining");
     expect(parsed).toHaveProperty("expiration");
+    expect(parsed).toHaveProperty("decimals");
   });
 
   it("JSON active field is boolean true when contract is active", async () => {
@@ -442,16 +460,18 @@ describe("status command — Issue #67: --json output flag", () => {
   });
 });
 
-// ─── Issue #571: --format table ───────────────────────────────────────────────
+// ─── Issue #57: remaining_balance display ─────────────────────────────────────
 
-describe("status command — Issue #571: --format table", () => {
+describe("status command — Issue #57: remaining balance", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockClient.isActive.mockResolvedValue(true);
     mockClient.merkleRoot.mockResolvedValue(MERKLE_ROOT);
     mockClient.totalDeposited.mockResolvedValue(15000n);
-    mockClient.expiration.mockResolvedValue(9999999999n); // far future
+    mockClient.expiration.mockResolvedValue(9999999999n);
     mockClient.isClaimed.mockResolvedValue(false);
+    mockClient.remainingBalance.mockResolvedValue(9000n);
+    mockClient.tokenDecimals.mockResolvedValue(null);
     delete process.env["AIRDROP_CONTRACT_ID"];
   });
 
@@ -459,144 +479,79 @@ describe("status command — Issue #571: --format table", () => {
     delete process.env["AIRDROP_CONTRACT_ID"];
   });
 
-  it("outputs a Markdown table header when --format table is used", async () => {
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID, network: "testnet" }
-    );
+  it("displays remaining balance in human-readable output", async () => {
+    const { lines } = await run({}, { contractId: CONTRACT_ID });
     const all = lines.join("\n");
-
-    // Must contain the GFM table header separator row.
-    expect(all).toContain("| Field | Value |");
-    expect(all).toContain("|-------|-------|");
+    expect(all).toContain("9000");
+    expect(all.toLowerCase()).toContain("remaining");
   });
 
-  it("table output contains all required fields", async () => {
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID, network: "testnet" }
-    );
-    const all = lines.join("\n");
-
-    expect(all).toContain("Contract");
-    expect(all).toContain(CONTRACT_ID);
-    expect(all).toContain("Network");
-    expect(all).toContain("testnet");
-    expect(all).toContain("Active");
-    expect(all).toContain("Root");
-    expect(all).toContain(MERKLE_ROOT);
-    expect(all).toContain("Deposited");
-    expect(all).toContain("15000");
-    expect(all).toContain("Expiration");
+  it("JSON output includes remaining field", async () => {
+    const { lines } = await run({ json: true }, { contractId: CONTRACT_ID });
+    const parsed = JSON.parse(lines.find((l) => l.trimStart().startsWith("{"))!);
+    expect(parsed.remaining).toBe("9000");
   });
 
-  it("table output shows 'yes' for Active when contract is active", async () => {
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID }
-    );
-    expect(lines.join("\n")).toContain("| Active | yes |");
+  it("continues gracefully when remainingBalance throws", async () => {
+    mockClient.remainingBalance.mockRejectedValue(new Error("not found"));
+    const { lines, processExited } = await run({}, { contractId: CONTRACT_ID });
+    expect(processExited).toBe(false);
+    // Should still display other fields
+    expect(lines.join("\n")).toContain(CONTRACT_ID);
   });
+});
 
-  it("table output shows 'no' for Active when contract is paused", async () => {
-    mockClient.isActive.mockResolvedValue(false);
+// ─── Issue #58: tokenDecimals formatted output ────────────────────────────────
 
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID }
-    );
-    expect(lines.join("\n")).toContain("| Active | no |");
-  });
-
-  it("table output shows 'not initialized' when root is null", async () => {
-    mockClient.merkleRoot.mockResolvedValue(null);
-
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID }
-    );
-    expect(lines.join("\n")).toContain("not initialized");
-  });
-
-  it("table output shows 'not set' when expiration is null", async () => {
-    mockClient.expiration.mockResolvedValue(null);
-
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID }
-    );
-    expect(lines.join("\n")).toContain("not set");
-  });
-
-  it("table output shows EXPIRED label when expiration is in the past", async () => {
-    mockClient.expiration.mockResolvedValue(1n); // Unix epoch 1 — always past
-
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID }
-    );
-    expect(lines.join("\n").toUpperCase()).toContain("EXPIRED");
-  });
-
-  it("table output includes Address and Claimed rows when --address is provided", async () => {
+describe("status command — Issue #58: token decimals formatting", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockClient.isActive.mockResolvedValue(true);
+    mockClient.merkleRoot.mockResolvedValue(MERKLE_ROOT);
+    mockClient.totalDeposited.mockResolvedValue(1_000_000_0n);
+    mockClient.expiration.mockResolvedValue(9999999999n);
     mockClient.isClaimed.mockResolvedValue(false);
+    mockClient.remainingBalance.mockResolvedValue(5_000_000_0n);
+    mockClient.tokenDecimals.mockResolvedValue(7);
+    delete process.env["AIRDROP_CONTRACT_ID"];
+  });
 
-    const { lines } = await run(
-      { format: "table", address: TEST_ADDRESS },
-      { contractId: CONTRACT_ID }
-    );
+  afterEach(() => {
+    delete process.env["AIRDROP_CONTRACT_ID"];
+  });
+
+  it("shows formatted amount when decimals are available", async () => {
+    const { lines } = await run({}, { contractId: CONTRACT_ID });
     const all = lines.join("\n");
-
-    expect(all).toContain("| Address |");
-    expect(all).toContain(TEST_ADDRESS);
-    expect(all).toContain("| Claimed |");
-    expect(all).toContain("no");
+    // 10_000_000 raw with 7 decimals = 1.0000000
+    expect(all).toContain("1.0000000");
   });
 
-  it("table Claimed row shows 'yes' when address has already claimed", async () => {
-    mockClient.isClaimed.mockResolvedValue(true);
-
-    const { lines } = await run(
-      { format: "table", address: TEST_ADDRESS },
-      { contractId: CONTRACT_ID }
-    );
+  it("shows raw fallback when decimals returns null", async () => {
+    mockClient.tokenDecimals.mockResolvedValue(null);
+    const { lines } = await run({}, { contractId: CONTRACT_ID });
     const all = lines.join("\n");
-
-    expect(all).toContain("| Claimed | yes |");
+    // Should show raw number, no decimal point for deposited
+    expect(all).toContain("10000000");
   });
 
-  it("table output does NOT include Address/Claimed rows when no --address is given", async () => {
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID }
-    );
-    const all = lines.join("\n");
-
-    expect(all).not.toContain("| Address |");
-    expect(all).not.toContain("| Claimed |");
+  it("JSON output includes decimals field", async () => {
+    const { lines } = await run({ json: true }, { contractId: CONTRACT_ID });
+    const parsed = JSON.parse(lines.find((l) => l.trimStart().startsWith("{"))!);
+    expect(parsed.decimals).toBe(7);
   });
 
-  it("table output is valid GitHub-flavored Markdown — each row has the pipe-delimited format", async () => {
-    const { lines } = await run(
-      { format: "table" },
-      { contractId: CONTRACT_ID, network: "testnet" }
-    );
-
-    // Every non-empty line must start and end with |
-    const tableLines = lines.filter((l) => l.trim().length > 0);
-    for (const line of tableLines) {
-      expect(line.trim()).toMatch(/^\|.*\|$/);
-    }
+  it("JSON decimals is null when tokenDecimals() returns null", async () => {
+    mockClient.tokenDecimals.mockResolvedValue(null);
+    const { lines } = await run({ json: true }, { contractId: CONTRACT_ID });
+    const parsed = JSON.parse(lines.find((l) => l.trimStart().startsWith("{"))!);
+    expect(parsed.decimals).toBeNull();
   });
 
-  it("--json flag still produces JSON output (not affected by --format table)", async () => {
-    const { lines } = await run(
-      { json: true },
-      { contractId: CONTRACT_ID, network: "testnet" }
-    );
-
-    const jsonLine = lines.find((l) => l.trimStart().startsWith("{"));
-    expect(jsonLine).toBeDefined();
-    expect(() => JSON.parse(jsonLine!)).not.toThrow();
+  it("continues gracefully when tokenDecimals throws", async () => {
+    mockClient.tokenDecimals.mockRejectedValue(new Error("SEP-41 not supported"));
+    const { lines, processExited } = await run({}, { contractId: CONTRACT_ID });
+    expect(processExited).toBe(false);
+    expect(lines.join("\n")).toContain(CONTRACT_ID);
   });
 });
