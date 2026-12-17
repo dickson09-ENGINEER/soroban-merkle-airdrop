@@ -31,6 +31,16 @@ vi.mock("@stellar/stellar-sdk", async (importOriginal) => {
     });
   });
 
+  // `TransactionBuilder` is used both as a constructor and via its static
+  // `fromXDR` (see `submitSignedTransaction`), so mock both shapes.
+  const MockTransactionBuilder = vi.fn().mockImplementation(() => ({
+    addOperation: vi.fn().mockReturnThis(),
+    setTimeout: vi.fn().mockReturnThis(),
+    build: vi.fn().mockReturnValue({ sign: vi.fn(), toXDR: vi.fn() }),
+  }));
+  (MockTransactionBuilder as unknown as { fromXDR: ReturnType<typeof vi.fn> }).fromXDR =
+    vi.fn().mockReturnValue({});
+
   return {
     ...actual,
     rpc: {

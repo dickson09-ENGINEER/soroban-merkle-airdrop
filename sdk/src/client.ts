@@ -781,6 +781,19 @@ export function createAirdropClient(config: NetworkConfig) {
 }
 
 /**
+ * Named type of the client object returned by {@link createAirdropClient}.
+ *
+ * Use it to type SDK consumers' own code — storing the client in a variable,
+ * passing it to functions, or returning it from a factory — without depending
+ * on the inferred anonymous object type:
+ *
+ * ```ts
+ * const client: AirdropClient = createAirdropClient(config);
+ * ```
+ */
+export type AirdropClient = ReturnType<typeof createAirdropClient>;
+
+/**
  * Parse a numeric contract error code from a Soroban simulation error string.
  * Soroban formats contract errors as: `"Error(Contract, #N)"` where N is the code.
  *
