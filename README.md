@@ -58,6 +58,7 @@ soroban-merkle-airdrop/
 ├── docs/
 │   ├── architecture.md
 │   ├── deploying.md
+│   ├── faq.md
 │   └── contributing.md
 └── .github/workflows/
     ├── ci.yml                  # Build + test on every push
