@@ -83,3 +83,9 @@ Navigate to the contract directory or run commands targeting the manifest path:
 * **Automated CI Validation:** Every push or PR triggers a GitHub Actions pipeline (`ci.yml`) that compiles the Rust code and validates the node environments. Ensure these badges remain green.
 
 ---
+
+## 📋 Changelog
+
+We track all notable changes in [CHANGELOG.md](../CHANGELOG.md) at the repository root, following the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
+
+When your pull request adds, changes, fixes, or removes user-facing behaviour, add a line under the appropriate subsection (`Added`, `Changed`, `Fixed`, `Removed`, `Security`) of the `[Unreleased]` section in `CHANGELOG.md`.
