@@ -1,8 +1,10 @@
 # Contributing to soroban-merkle-airdrop
 
-Thank you for your interest in contributing to `soroban-merkle-airdrop`! This repository provides a gas-efficient Merkle tree airdrop solution for the Stellar network using Soroban smart contracts. 
+Thank you for your interest in contributing to `soroban-merkle-airdrop`! This repository provides a gas-efficient Merkle tree airdrop solution for the Stellar network using Soroban smart contracts.
 
 As a multi-ecosystem repository (Rust smart contracts + TypeScript/Node tools), please review the guidelines below to ensure a smooth contribution process.
+
+> **Usage questions?** For questions like "how do I verify a proof?" or "what does this error mean?", please use [GitHub Discussions](https://github.com/eogenyi23-creator/soroban-merkle-airdrop/discussions) rather than opening an issue. The issue tracker is for bugs and actionable feature requests.
 
 ---
 
