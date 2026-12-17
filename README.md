@@ -58,6 +58,7 @@ soroban-merkle-airdrop/
 ├── docs/
 │   ├── architecture.md
 │   ├── deploying.md
+│   ├── sdk-quickstart.md
 │   └── contributing.md
 └── .github/workflows/
     ├── ci.yml                  # Build + test on every push
@@ -100,11 +101,17 @@ npm install @soroban-merkle-airdrop/sdk
 pnpm add @soroban-merkle-airdrop/sdk
 ```
 
+For a full walkthrough — building the tree, verifying proofs, querying contract
+state, submitting claims with error handling, and the Freighter wallet flow —
+see [docs/sdk-quickstart.md](docs/sdk-quickstart.md).
+
 ```ts
 import { buildMerkleTree, createAirdropClient, NETWORKS } from '@soroban-merkle-airdrop/sdk';
 
-// Build a Merkle tree from your airdrop list
-const { root, proofs } = buildMerkleTree([
+// Build a Merkle tree from your airdrop list.
+// The deployed contract ID is mixed into every leaf hash, so proofs are bound
+// to that specific contract.
+const { root, proofs } = buildMerkleTree("C...", [
   { address: "GABC...", amount: 1000n },
   { address: "GDEF...", amount: 500n },
 ]);
