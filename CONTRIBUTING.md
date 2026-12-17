@@ -74,6 +74,18 @@ Navigate to the contract directory or run commands targeting the manifest path:
 
 ---
 
+## 🏷️ Repository Metadata
+
+When contributing a new feature, update the repository description and topics if relevant.
+
+- **Description** (set in GitHub → Settings → General): "Gas-efficient Merkle tree airdrop for Stellar using Soroban smart contracts"
+- **Topics**: `stellar`, `soroban`, `merkle-tree`, `airdrop`, `blockchain`, `smart-contract`, `typescript`, `rust`
+- **Website**: add a deployment URL if one exists; leave blank otherwise.
+
+Keeping the metadata current helps contributors and users discover the project through GitHub search and topic pages.
+
+---
+
 ## 📥 Pull Request (PR) Guidelines
 
 * **Target Branch:** Always base your feature or fix branch off the `main` branch.
