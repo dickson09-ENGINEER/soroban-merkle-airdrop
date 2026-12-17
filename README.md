@@ -127,6 +127,10 @@ npm install @soroban-merkle-airdrop/sdk
 pnpm add @soroban-merkle-airdrop/sdk
 ```
 
+For a full walkthrough — building the tree, verifying proofs, querying contract
+state, submitting claims with error handling, and the Freighter wallet flow —
+see [docs/sdk-quickstart.md](docs/sdk-quickstart.md).
+
 ```ts
 import { buildMerkleTree, createAirdropClient, NETWORKS } from '@soroban-merkle-airdrop/sdk';
 
