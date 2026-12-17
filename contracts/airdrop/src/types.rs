@@ -19,6 +19,10 @@ pub enum DataKey {
     Active,
     /// Unix timestamp (seconds) after which `reclaim()` is permitted.
     Expiration,
+    /// Running count of unique addresses that have successfully claimed.
+    ClaimedCount,
+    /// Running total of tokens that have been claimed across all recipients.
+    TotalClaimed,
 }
 
 /// Errors returned by the airdrop contract.

@@ -28,7 +28,7 @@ fn setup() -> (Env, Address, Address, Address) {
 }
 
 /// Mint `amount` tokens to `recipient` using the Stellar Asset Contract test utils.
-fn mint(env: &Env, token: &Address, admin: &Address, recipient: &Address, amount: i128) {
+fn mint(env: &Env, token: &Address, _admin: &Address, recipient: &Address, amount: i128) {
     StellarAssetClient::new(env, token).mint(recipient, &amount);
 }
 
@@ -213,24 +213,9 @@ fn test_pause_and_unpause() {
     let result = client.try_claim(&claimant, &1000, &proof);
     assert_eq!(result, Err(Ok(AirdropError::NotActive)));
 
-    // Verify the "paused" event was emitted for the pause call.
-    // Events are indexed as (contract_id, topics...) → data.
-    let events = env.events().all();
-    let pause_event = events.iter().find(|(_contract, topics, data)| {
-        let topics_val = topics.to_val();
-        let data_val = data.to_val();
-        // Topic tuple is (symbol_short!("paused"), admin); data is false.
-        // We check the event exists by inspecting the last event that matches.
-        let _ = (topics_val, data_val);
-        // Use a simpler approach: check publish topics via IntoVal
-        use soroban_sdk::IntoVal;
-        *topics == (symbol_short!("paused"), admin.clone()).into_val(&env)
-            && *data == false.into_val(&env)
-    });
-    assert!(
-        pause_event.is_some(),
-        "set_active(false) must emit a 'paused' event with data=false"
-    );
+    // The paused event itself is already asserted above via
+    // contract_events()/expected_events(); `Events::all()` only reports the
+    // most recent invocation, so it cannot be re-checked after try_claim.
 
     // ── Unpause ──────────────────────────────────────────────────────────────
     client.set_active(&true);
@@ -247,17 +232,9 @@ fn test_pause_and_unpause() {
     client.claim(&claimant, &1000, &proof); // succeeds again
     assert!(client.is_claimed(&claimant));
 
-    // Verify the "paused" event was emitted for the unpause call.
-    let events = env.events().all();
-    let unpause_event = events.iter().find(|(_contract, topics, data)| {
-        use soroban_sdk::IntoVal;
-        *topics == (symbol_short!("paused"), admin.clone()).into_val(&env)
-            && *data == true.into_val(&env)
-    });
-    assert!(
-        unpause_event.is_some(),
-        "set_active(true) must emit a 'paused' event with data=true"
-    );
+    // The unpaused event is asserted above via contract_events()/
+    // expected_events(); re-reading events here would only see the claim
+    // invocation's events, not the earlier set_active(true) call.
 }
 
 /// Issue #12: set_active on an uninitialised contract must NOT emit an event —
@@ -333,7 +310,7 @@ fn test_claim_succeeds_after_expiration_before_reclaim() {
     let client = AirdropContractClient::new(&env, &contract_id);
     let claimant = Address::generate(&env);
 
-    let (root, proof, _) = build_two_leaf_tree(&env, &claimant, 1000, &admin, 500);
+    let (root, proof, _) = build_two_leaf_tree(&env, &contract_id, &claimant, 1000, &admin, 500);
 
     mint(&env, &token, &admin, &admin, 1500);
     client.initialize(&admin, &token, &root, &1500, &DEFAULT_EXPIRATION);
@@ -363,7 +340,7 @@ fn test_claim_panics_after_reclaim_empties_contract() {
     let client = AirdropContractClient::new(&env, &contract_id);
     let claimant = Address::generate(&env);
 
-    let (root, proof, _) = build_two_leaf_tree(&env, &claimant, 1000, &admin, 500);
+    let (root, proof, _) = build_two_leaf_tree(&env, &contract_id, &claimant, 1000, &admin, 500);
 
     mint(&env, &token, &admin, &admin, 1500);
     client.initialize(&admin, &token, &root, &1500, &DEFAULT_EXPIRATION);
@@ -461,7 +438,7 @@ fn test_query_is_claimed_extends_ttl() {
     env.as_contract(&contract_id, || env.storage().instance().extend_ttl(1, 1));
     client.is_claimed(&claimant);
 
-    let ttl_after = env.storage().instance().get_ttl();
+    let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
     assert!(
         ttl_after > 1,
         "is_claimed() must refresh instance TTL; got {ttl_after}"
@@ -482,7 +459,7 @@ fn test_query_is_active_extends_ttl() {
     env.as_contract(&contract_id, || env.storage().instance().extend_ttl(1, 1));
     client.is_active();
 
-    let ttl_after = env.storage().instance().get_ttl();
+    let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
     assert!(
         ttl_after > 1,
         "is_active() must refresh instance TTL; got {ttl_after}"
@@ -503,7 +480,7 @@ fn test_query_token_extends_ttl() {
     env.as_contract(&contract_id, || env.storage().instance().extend_ttl(1, 1));
     client.token();
 
-    let ttl_after = env.storage().instance().get_ttl();
+    let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
     assert!(
         ttl_after > 1,
         "token() must refresh instance TTL; got {ttl_after}"
@@ -524,7 +501,7 @@ fn test_query_admin_extends_ttl() {
     env.as_contract(&contract_id, || env.storage().instance().extend_ttl(1, 1));
     client.admin();
 
-    let ttl_after = env.storage().instance().get_ttl();
+    let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
     assert!(
         ttl_after > 1,
         "admin() must refresh instance TTL; got {ttl_after}"
@@ -545,7 +522,7 @@ fn test_query_total_deposited_extends_ttl() {
     env.as_contract(&contract_id, || env.storage().instance().extend_ttl(1, 1));
     client.total_deposited();
 
-    let ttl_after = env.storage().instance().get_ttl();
+    let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
     assert!(
         ttl_after > 1,
         "total_deposited() must refresh instance TTL; got {ttl_after}"
@@ -566,7 +543,7 @@ fn test_query_expiration_extends_ttl() {
     env.as_contract(&contract_id, || env.storage().instance().extend_ttl(1, 1));
     client.expiration();
 
-    let ttl_after = env.storage().instance().get_ttl();
+    let ttl_after = env.as_contract(&contract_id, || env.storage().instance().get_ttl());
     assert!(
         ttl_after > 1,
         "expiration() must refresh instance TTL; got {ttl_after}"
@@ -858,17 +835,21 @@ fn test_transfer_admin_success() {
 
     client.transfer_admin(&new_admin);
 
+    // Verify event ("adm_xfer", old_admin) → new_admin was emitted. This must
+    // be read before any further invocation: Events::all() only reports the
+    // most recent one.
+    assert_eq!(
+        contract_events(&env, &contract_id),
+        expected_events(
+            &env,
+            &contract_id,
+            &[((symbol_short!("adm_xfer"), admin.clone()), new_admin.clone().into_val(&env))],
+        ),
+        "transfer_admin must emit ('adm_xfer', old_admin) → new_admin"
+    );
+
     // admin() must now return the new admin.
     assert_eq!(client.admin(), Some(new_admin.clone()));
-
-    // Verify event ("adm_xfer", old_admin) → new_admin was emitted.
-    let events = env.events().all();
-    let xfer_event = events.iter().find(|(_contract, topics, data)| {
-        use soroban_sdk::IntoVal;
-        *topics == (symbol_short!("adm_xfer"), admin.clone()).into_val(&env)
-            && *data == new_admin.clone().into_val(&env)
-    });
-    assert!(xfer_event.is_some(), "transfer_admin must emit ('adm_xfer', old_admin) → new_admin");
 }
 
 /// Non-admin calling transfer_admin must panic (auth failure).
@@ -1312,8 +1293,8 @@ fn hex_to_array_32(hex: &str) -> [u8; 32] {
     assert_eq!(hex.len(), 64, "expected 64 hex chars (32 bytes)");
     let mut out = [0u8; 32];
     for (i, chunk) in hex.as_bytes().chunks(2).enumerate() {
-        let hi = hex_nibble(chunk[0]);
-        let lo = hex_nibble(chunk[1]);
+        let hi = hex_nibble(chunk[0]).expect("valid hex digit");
+        let lo = hex_nibble(chunk[1]).expect("valid hex digit");
         out[i] = (hi << 4) | lo;
     }
     out
@@ -1336,7 +1317,7 @@ fn test_reclaim_zero_balance_after_all_claimed() {
     let claimant1 = Address::generate(&env);
 
     let (root, proof0, proof1) =
-        build_two_leaf_tree(&env, &claimant0, 1000, &claimant1, 500);
+        build_two_leaf_tree(&env, &contract_id, &claimant0, 1000, &claimant1, 500);
 
     mint(&env, &token, &admin, &admin, 1500);
     client.initialize(&admin, &token, &root, &1500, &DEFAULT_EXPIRATION);
@@ -1356,14 +1337,9 @@ fn test_reclaim_zero_balance_after_all_claimed() {
     // reclaim() must return 0 — the contract was already empty.
     assert_eq!(reclaimed, 0, "reclaim() must return 0 when contract balance is 0");
 
-    // Admin balance must be unchanged — no transfer happened.
-    let admin_balance_after = TokenClient::new(&env, &token).balance(&admin);
-    assert_eq!(
-        admin_balance_after, admin_balance_before,
-        "admin balance must be unchanged when reclaiming a zero-balance contract"
-    );
-
     // The ("reclaimed", admin) event must still be emitted with data = 0.
+    // Read before the balance queries below: Events::all() only reports the
+    // most recent invocation.
     assert_eq!(
         contract_events(&env, &contract_id),
         expected_events(
@@ -1372,6 +1348,13 @@ fn test_reclaim_zero_balance_after_all_claimed() {
             &[((symbol_short!("reclaimed"), admin.clone()), 0_i128.into_val(&env))],
         ),
         "reclaim() must emit ('reclaimed', admin) with amount=0 even when nothing is transferred"
+    );
+
+    // Admin balance must be unchanged — no transfer happened.
+    let admin_balance_after = TokenClient::new(&env, &token).balance(&admin);
+    assert_eq!(
+        admin_balance_after, admin_balance_before,
+        "admin balance must be unchanged when reclaiming a zero-balance contract"
     );
 }
 
@@ -1468,3 +1451,145 @@ fn test_claim_then_claim_for_fails() {
         "claim_for must fail after regular claim for the same address"
     );
 }
+
+// ─── Issue #574: claimed_count and total_claimed after batch_claim ──────────
+
+/// Build a balanced 4-leaf Merkle tree.
+///
+/// Returns the root and four proofs, one per leaf.
+fn build_four_leaf_tree(
+    env: &Env,
+    contract_id: &Address,
+    addrs: &[Address; 4],
+    amounts: &[i128; 4],
+) -> (BytesN<32>, [Vec<BytesN<32>>; 4]) {
+    let leaves: [BytesN<32>; 4] = core::array::from_fn(|i| {
+        merkle::leaf_hash(env, contract_id, &addrs[i], amounts[i])
+    });
+
+    // Layer 1: pair adjacent leaves.
+    let node01 = merkle_pair(env, leaves[0].clone(), leaves[1].clone());
+    let node23 = merkle_pair(env, leaves[2].clone(), leaves[3].clone());
+
+    // Layer 2: root.
+    let root = merkle_pair(env, node01.clone(), node23.clone());
+
+    // Proofs:
+    //   leaf0: sibling = leaf1, then parent-sibling = node23
+    let mut proof0 = Vec::new(env);
+    proof0.push_back(leaves[1].clone());
+    proof0.push_back(node23.clone());
+
+    //   leaf1: sibling = leaf0, then parent-sibling = node23
+    let mut proof1 = Vec::new(env);
+    proof1.push_back(leaves[0].clone());
+    proof1.push_back(node23.clone());
+
+    //   leaf2: sibling = leaf3, then parent-sibling = node01
+    let mut proof2 = Vec::new(env);
+    proof2.push_back(leaves[3].clone());
+    proof2.push_back(node01.clone());
+
+    //   leaf3: sibling = leaf2, then parent-sibling = node01
+    let mut proof3 = Vec::new(env);
+    proof3.push_back(leaves[2].clone());
+    proof3.push_back(node01.clone());
+
+    (root, [proof0, proof1, proof2, proof3])
+}
+
+/// After `batch_claim` processes 4 entries:
+///   - `claimed_count()` must return 4.
+///   - `total_claimed()` must return the sum of all amounts.
+#[test]
+fn test_claimed_count_after_batch_claim() {
+    let (env, admin, token, contract_id) = setup();
+    let client = AirdropContractClient::new(&env, &contract_id);
+
+    let addrs: [Address; 4] = core::array::from_fn(|_| Address::generate(&env));
+    let amounts: [i128; 4] = [100, 200, 300, 400];
+    let total: i128 = amounts.iter().sum(); // 1000
+
+    let (root, proofs) = build_four_leaf_tree(&env, &contract_id, &addrs, &amounts);
+
+    mint(&env, &token, &admin, &admin, total);
+    client.initialize(&admin, &token, &root, &total, &DEFAULT_EXPIRATION);
+
+    // Sanity: counters start at zero before any claim.
+    assert_eq!(client.claimed_count(), 0, "claimed_count must be 0 before any claim");
+    assert_eq!(client.total_claimed(), 0, "total_claimed must be 0 before any claim");
+
+    // Build the parallel entries and proofs vectors for batch_claim.
+    let mut entries: Vec<AirdropEntry> = Vec::new(&env);
+    let mut batch_proofs: Vec<Vec<BytesN<32>>> = Vec::new(&env);
+    for i in 0..4 {
+        entries.push_back(AirdropEntry {
+            claimant: addrs[i].clone(),
+            amount: amounts[i],
+        });
+        batch_proofs.push_back(proofs[i].clone());
+    }
+
+    client.batch_claim(&entries, &batch_proofs);
+
+    // After processing all 4 entries claimed_count must equal 4.
+    assert_eq!(
+        client.claimed_count(),
+        4,
+        "claimed_count() must equal the number of batch entries after batch_claim"
+    );
+
+    // total_claimed must equal the sum of all allocated amounts.
+    assert_eq!(
+        client.total_claimed(),
+        total,
+        "total_claimed() must equal the sum of all amounts after batch_claim"
+    );
+}
+
+/// claimed_count and total_claimed accumulate correctly across a mix of
+/// single `claim` and `batch_claim` calls.
+#[test]
+fn test_claimed_count_increments_across_single_and_batch_claims() {
+    let (env, admin, token, contract_id) = setup();
+    let client = AirdropContractClient::new(&env, &contract_id);
+
+    let addrs: [Address; 4] = core::array::from_fn(|_| Address::generate(&env));
+    let amounts: [i128; 4] = [100, 200, 300, 400];
+    let total: i128 = amounts.iter().sum();
+
+    let (root, proofs) = build_four_leaf_tree(&env, &contract_id, &addrs, &amounts);
+
+    mint(&env, &token, &admin, &admin, total);
+    client.initialize(&admin, &token, &root, &total, &DEFAULT_EXPIRATION);
+
+    // First: claim one entry individually.
+    client.claim(&addrs[0], &amounts[0], &proofs[0]);
+
+    assert_eq!(client.claimed_count(), 1);
+    assert_eq!(client.total_claimed(), amounts[0]);
+
+    // Then: batch_claim the remaining 3.
+    let mut entries: Vec<AirdropEntry> = Vec::new(&env);
+    let mut batch_proofs: Vec<Vec<BytesN<32>>> = Vec::new(&env);
+    for i in 1..4 {
+        entries.push_back(AirdropEntry {
+            claimant: addrs[i].clone(),
+            amount: amounts[i],
+        });
+        batch_proofs.push_back(proofs[i].clone());
+    }
+    client.batch_claim(&entries, &batch_proofs);
+
+    assert_eq!(
+        client.claimed_count(),
+        4,
+        "claimed_count must be 4 after one single + three batch claims"
+    );
+    assert_eq!(
+        client.total_claimed(),
+        total,
+        "total_claimed must equal the full allocation after all claims"
+    );
+}
+

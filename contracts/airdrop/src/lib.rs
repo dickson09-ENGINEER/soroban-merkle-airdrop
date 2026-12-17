@@ -560,6 +560,32 @@ impl AirdropContract {
             .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL);
         env.storage().instance().get(&DataKey::Expiration)
     }
+
+    /// Return the number of unique addresses that have successfully claimed.
+    ///
+    /// Incremented by `claim_entry` each time a new claim succeeds.
+    pub fn claimed_count(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL);
+        env.storage()
+            .instance()
+            .get(&DataKey::ClaimedCount)
+            .unwrap_or(0)
+    }
+
+    /// Return the running total of tokens distributed to claimants.
+    ///
+    /// Incremented by `claim_entry` on every successful claim.
+    pub fn total_claimed(env: Env) -> i128 {
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL);
+        env.storage()
+            .instance()
+            .get(&DataKey::TotalClaimed)
+            .unwrap_or(0)
+    }
 }
 
 /// Shared claim path behind [`AirdropContract::claim`] and
@@ -631,6 +657,25 @@ fn claim_entry(
         claimant,
         &amount,
     );
+
+    // Increment claimed_count and total_claimed after a successful transfer.
+    let prev_count: u32 = env
+        .storage()
+        .instance()
+        .get(&DataKey::ClaimedCount)
+        .unwrap_or(0);
+    env.storage()
+        .instance()
+        .set(&DataKey::ClaimedCount, &(prev_count + 1));
+
+    let prev_total: i128 = env
+        .storage()
+        .instance()
+        .get(&DataKey::TotalClaimed)
+        .unwrap_or(0);
+    env.storage()
+        .instance()
+        .set(&DataKey::TotalClaimed, &(prev_total + amount));
 
     env.events()
         .publish((symbol_short!("claimed"), claimant.clone()), amount);
