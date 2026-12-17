@@ -441,3 +441,162 @@ describe("status command — Issue #67: --json output flag", () => {
     expect(parsed).not.toHaveProperty("claimed");
   });
 });
+
+// ─── Issue #571: --format table ───────────────────────────────────────────────
+
+describe("status command — Issue #571: --format table", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockClient.isActive.mockResolvedValue(true);
+    mockClient.merkleRoot.mockResolvedValue(MERKLE_ROOT);
+    mockClient.totalDeposited.mockResolvedValue(15000n);
+    mockClient.expiration.mockResolvedValue(9999999999n); // far future
+    mockClient.isClaimed.mockResolvedValue(false);
+    delete process.env["AIRDROP_CONTRACT_ID"];
+  });
+
+  afterEach(() => {
+    delete process.env["AIRDROP_CONTRACT_ID"];
+  });
+
+  it("outputs a Markdown table header when --format table is used", async () => {
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID, network: "testnet" }
+    );
+    const all = lines.join("\n");
+
+    // Must contain the GFM table header separator row.
+    expect(all).toContain("| Field | Value |");
+    expect(all).toContain("|-------|-------|");
+  });
+
+  it("table output contains all required fields", async () => {
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID, network: "testnet" }
+    );
+    const all = lines.join("\n");
+
+    expect(all).toContain("Contract");
+    expect(all).toContain(CONTRACT_ID);
+    expect(all).toContain("Network");
+    expect(all).toContain("testnet");
+    expect(all).toContain("Active");
+    expect(all).toContain("Root");
+    expect(all).toContain(MERKLE_ROOT);
+    expect(all).toContain("Deposited");
+    expect(all).toContain("15000");
+    expect(all).toContain("Expiration");
+  });
+
+  it("table output shows 'yes' for Active when contract is active", async () => {
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID }
+    );
+    expect(lines.join("\n")).toContain("| Active | yes |");
+  });
+
+  it("table output shows 'no' for Active when contract is paused", async () => {
+    mockClient.isActive.mockResolvedValue(false);
+
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID }
+    );
+    expect(lines.join("\n")).toContain("| Active | no |");
+  });
+
+  it("table output shows 'not initialized' when root is null", async () => {
+    mockClient.merkleRoot.mockResolvedValue(null);
+
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID }
+    );
+    expect(lines.join("\n")).toContain("not initialized");
+  });
+
+  it("table output shows 'not set' when expiration is null", async () => {
+    mockClient.expiration.mockResolvedValue(null);
+
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID }
+    );
+    expect(lines.join("\n")).toContain("not set");
+  });
+
+  it("table output shows EXPIRED label when expiration is in the past", async () => {
+    mockClient.expiration.mockResolvedValue(1n); // Unix epoch 1 — always past
+
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID }
+    );
+    expect(lines.join("\n").toUpperCase()).toContain("EXPIRED");
+  });
+
+  it("table output includes Address and Claimed rows when --address is provided", async () => {
+    mockClient.isClaimed.mockResolvedValue(false);
+
+    const { lines } = await run(
+      { format: "table", address: TEST_ADDRESS },
+      { contractId: CONTRACT_ID }
+    );
+    const all = lines.join("\n");
+
+    expect(all).toContain("| Address |");
+    expect(all).toContain(TEST_ADDRESS);
+    expect(all).toContain("| Claimed |");
+    expect(all).toContain("no");
+  });
+
+  it("table Claimed row shows 'yes' when address has already claimed", async () => {
+    mockClient.isClaimed.mockResolvedValue(true);
+
+    const { lines } = await run(
+      { format: "table", address: TEST_ADDRESS },
+      { contractId: CONTRACT_ID }
+    );
+    const all = lines.join("\n");
+
+    expect(all).toContain("| Claimed | yes |");
+  });
+
+  it("table output does NOT include Address/Claimed rows when no --address is given", async () => {
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID }
+    );
+    const all = lines.join("\n");
+
+    expect(all).not.toContain("| Address |");
+    expect(all).not.toContain("| Claimed |");
+  });
+
+  it("table output is valid GitHub-flavored Markdown — each row has the pipe-delimited format", async () => {
+    const { lines } = await run(
+      { format: "table" },
+      { contractId: CONTRACT_ID, network: "testnet" }
+    );
+
+    // Every non-empty line must start and end with |
+    const tableLines = lines.filter((l) => l.trim().length > 0);
+    for (const line of tableLines) {
+      expect(line.trim()).toMatch(/^\|.*\|$/);
+    }
+  });
+
+  it("--json flag still produces JSON output (not affected by --format table)", async () => {
+    const { lines } = await run(
+      { json: true },
+      { contractId: CONTRACT_ID, network: "testnet" }
+    );
+
+    const jsonLine = lines.find((l) => l.trimStart().startsWith("{"));
+    expect(jsonLine).toBeDefined();
+    expect(() => JSON.parse(jsonLine!)).not.toThrow();
+  });
+});
